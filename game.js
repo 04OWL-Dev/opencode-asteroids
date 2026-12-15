@@ -437,6 +437,24 @@ const SHIP_SKINS = [
       ctx.stroke();
     },
   },
+  {
+    id: 'purple',
+    name: 'MORADA',
+    strokeColor: '#a855f7',
+    accentColor: '#e040fb',
+    flameColor: 'rgba(224, 64, 251, 0.9)',
+    bulletColor: '#c084fc',
+    explosionColor: '168,85,247',
+    flameOriginX: -9,
+    sizeScale: 2,
+    scoreMultiplier: 2,
+    badge: '2X TAM · 2X PTS',
+    drawHull(accentColor) {
+      strokePolygon([[20, 0], [-12, -9], [-7, 0], [-12, 9]]);
+      ctx.strokeStyle = accentColor;
+      strokePolygon([[10, 0], [-4, -4], [-1, 0], [-4, 4]]);
+    },
+  },
 ];
 
 let currentSkinIndex = loadSavedSkinIndex();
@@ -464,6 +482,14 @@ function getCurrentSkin() {
   return SHIP_SKINS[currentSkinIndex];
 }
 
+function getShipSizeScale(skin = getCurrentSkin()) {
+  return skin.sizeScale ?? 1;
+}
+
+function getScoreMultiplier(skin = getCurrentSkin()) {
+  return skin.scoreMultiplier ?? 1;
+}
+
 function renderShipGeometry(skin, { x, y, angle, scale = 1, lineWidth = 1.5, overrideColor = null }) {
   const strokeColor = overrideColor || skin.strokeColor;
   const accentColor = overrideColor || skin.accentColor;
@@ -480,9 +506,11 @@ function renderShipGeometry(skin, { x, y, angle, scale = 1, lineWidth = 1.5, ove
 }
 
 // ── Ship ──────────────────────────────────────────────────────────────────────
-const SHIP_ROT_SPEED = 3.5;   // rad/s
-const SHIP_THRUST    = 260;   // px/s²
-const SHIP_DRAG      = 0.987;
+const SHIP_ROT_SPEED   = 3.5;   // rad/s
+const SHIP_THRUST      = 260;   // px/s²
+const SHIP_DRAG        = 0.987;
+const SHIP_BASE_RADIUS = 12;
+const SHIP_NOSE_OFFSET = 21;
 
 class Ship {
   constructor() { this.reset(); }
@@ -493,7 +521,6 @@ class Ship {
     this.angle  = -Math.PI / 2;
     this.vx     = 0;
     this.vy     = 0;
-    this.radius = 12;
     this.thrusting     = false;
     this.invincible    = 3;
     this.shootCooldown = 0;
@@ -517,7 +544,8 @@ class Ship {
   get hasSpeedBoost() { return this.hasPowerUp('speed'); }
   get hasTripleShot() { return this.hasPowerUp('tripleShot'); }
   get hasShield()     { return this.hasPowerUp('shield'); }
-  get shieldRadius()  { return this.radius + SHIELD_RADIUS_PADDING; }
+  get radius()        { return SHIP_BASE_RADIUS * getShipSizeScale(); }
+  get shieldRadius()  { return this.radius + SHIELD_RADIUS_PADDING * getShipSizeScale(); }
 
   update(dt) {
     if (this.dead) return;
@@ -552,7 +580,7 @@ class Ship {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
 
-    const NOSE = 21;
+    const noseOffset = SHIP_NOSE_OFFSET * getShipSizeScale();
     const cos = Math.cos(this.angle);
     const sin = Math.sin(this.angle);
     const count = this.hasTripleShot ? TRIPLE_SHOT_COUNT : 1;
@@ -562,7 +590,7 @@ class Ship {
 
     const spawned = [];
     for (let i = 0; i < count; i++) {
-      const offset = NOSE + i * TRIPLE_SHOT_SPACING;
+      const offset = noseOffset + i * TRIPLE_SHOT_SPACING;
       spawned.push(new Bullet(this.x + cos * offset, this.y + sin * offset, this.angle, { color }));
     }
     return spawned;
@@ -574,6 +602,7 @@ class Ship {
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
     const skin = getCurrentSkin();
+    const scale = getShipSizeScale(skin);
     const boosted = this.hasSpeedBoost;
     const tripleShot = this.hasTripleShot;
     const speedColor = POWERUP_CONFIG.speed.color;
@@ -584,6 +613,8 @@ class Ship {
       x: this.x,
       y: this.y,
       angle: this.angle,
+      scale,
+      lineWidth: 1.5 / scale,
       overrideColor,
     });
 
@@ -592,6 +623,7 @@ class Ship {
       ctx.save();
       ctx.translate(this.x, this.y);
       ctx.rotate(this.angle);
+      ctx.scale(scale, scale);
       ctx.fillStyle = tripleColor;
       ctx.beginPath();
       ctx.arc(20, 0, 2.5, 0, Math.PI * 2);
@@ -606,7 +638,8 @@ class Ship {
       ctx.save();
       ctx.translate(this.x, this.y);
       ctx.rotate(this.angle);
-      ctx.lineWidth = 1.5;
+      ctx.scale(scale, scale);
+      ctx.lineWidth = 1.5 / scale;
       ctx.lineJoin  = 'round';
       ctx.beginPath();
       ctx.moveTo(originX, -4);
@@ -792,14 +825,14 @@ function clearJustPressed() {
 }
 
 function getSkinCardRect(index) {
-  const cardW = 126;
-  const cardH = 152;
-  const gap = 16;
+  const cardW = 112;
+  const cardH = 164;
+  const gap = 12;
   const totalW = SHIP_SKINS.length * cardW + (SHIP_SKINS.length - 1) * gap;
   const startX = (W - totalW) / 2;
   return {
     x: startX + index * (cardW + gap),
-    y: 215,
+    y: 210,
     w: cardW,
     h: cardH,
   };
@@ -896,7 +929,7 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += a.points;
+        score += a.points * getScoreMultiplier();
         explode(a.x, a.y, a.explosionCount, a.explosionColor);
         trySpawnPowerUp(a.x, a.y, a.powerUpDropChance);
         newAsteroids.push(...a.split());
@@ -992,8 +1025,15 @@ function drawHUD() {
   ctx.fillStyle = '#fff';
   ctx.font = '15px monospace';
 
+  const scoreText = `SCORE  ${score}`;
+  const multiplier = getScoreMultiplier();
   ctx.textAlign = 'left';
-  ctx.fillText(`SCORE  ${score}`, 14, 26);
+  ctx.fillText(scoreText, 14, 26);
+  if (multiplier > 1) {
+    ctx.fillStyle = getCurrentSkin().strokeColor;
+    ctx.fillText(`x${multiplier}`, 22 + ctx.measureText(scoreText).width, 26);
+    ctx.fillStyle = '#fff';
+  }
 
   ctx.textAlign = 'center';
   ctx.fillText(`NIVEL ${level}`, W / 2, 26);
@@ -1032,26 +1072,33 @@ function drawSkinMenu() {
     ctx.lineWidth = isSelected ? 2 : 1;
     ctx.strokeRect(x, y, w, h);
 
+    const sizeBoost = Math.min(getShipSizeScale(skin), 1.35);
     renderShipGeometry(skin, {
       x: centerX,
-      y: y + 62,
+      y: y + 60,
       angle: isSelected ? skinPreviewAngle : -Math.PI / 2,
-      scale: isSelected ? 1.45 : 1.15,
-      lineWidth: 1.5,
+      scale: (isSelected ? 1.35 : 1.1) * sizeBoost,
+      lineWidth: 1.5 / sizeBoost,
     });
 
     ctx.fillStyle = isSelected ? skin.strokeColor : 'rgba(255, 255, 255, 0.7)';
     ctx.font = isSelected ? 'bold 13px monospace' : '13px monospace';
-    ctx.fillText(skin.name, centerX, y + 118);
+    ctx.fillText(skin.name, centerX, y + 116);
+
+    if (skin.badge) {
+      ctx.fillStyle = skin.accentColor;
+      ctx.font = '10px monospace';
+      ctx.fillText(skin.badge, centerX, y + 133);
+    }
 
     ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
     ctx.font = '11px monospace';
-    ctx.fillText(`[${i + 1}]`, centerX, y + 138);
+    ctx.fillText(`[${i + 1}]`, centerX, y + 150);
   }
 
   ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
   ctx.font = '14px monospace';
-  ctx.fillText('← →, 1-5 O CLIC PARA ELEGIR   —   ENTER / S / ESC PARA VOLVER', W / 2, 425);
+  ctx.fillText(`← →, 1-${SHIP_SKINS.length} O CLIC PARA ELEGIR   —   ENTER / S / ESC PARA VOLVER`, W / 2, 425);
   ctx.restore();
 }
 
