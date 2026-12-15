@@ -31,15 +31,16 @@ const randInt = (min, max) => Math.floor(rand(min, max + 1));
 
 // ── Bullet ────────────────────────────────────────────────────────────────────
 class Bullet {
-  constructor(x, y, angle) {
+  constructor(x, y, angle, isEnemy = false) {
     this.x = x;
     this.y = y;
-    const SPEED = 520;
-    this.vx = Math.cos(angle) * SPEED;
-    this.vy = Math.sin(angle) * SPEED;
-    this.ttl  = 1.1;
-    this.radius = 2;
-    this.dead = false;
+    this.isEnemy = isEnemy;
+    const speed = isEnemy ? 340 : 520;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.ttl    = isEnemy ? 1.8 : 1.1;
+    this.radius = isEnemy ? 3 : 2;
+    this.dead   = false;
   }
 
   update(dt) {
@@ -50,7 +51,7 @@ class Bullet {
   }
 
   draw() {
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = this.isEnemy ? '#ff5252' : '#fff';
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -229,6 +230,9 @@ const POWERUP_LIFETIME        = 10;
 const POWERUP_BLINK_THRESHOLD = 3;
 const SPEED_BOOST_DURATION    = 5;
 const SPEED_BOOST_MULTIPLIER  = 2;
+const SHIELD_DURATION         = 8;
+const SHIELD_BLINK_THRESHOLD  = 2;
+const SHIELD_RADIUS_PADDING   = 12;
 
 const POWERUP_CONFIG = {
   speed: {
@@ -236,8 +240,17 @@ const POWERUP_CONFIG = {
     color: '#00e5ff',
     particleColor: '0,229,255',
     duration: SPEED_BOOST_DURATION,
+    apply(targetShip) { targetShip.activateSpeedBoost(); },
+  },
+  shield: {
+    label: 'ESCUDO',
+    color: '#69f0ae',
+    particleColor: '105,240,174',
+    duration: SHIELD_DURATION,
+    apply(targetShip) { targetShip.activateShield(); },
   },
 };
+const POWERUP_TYPES = Object.keys(POWERUP_CONFIG);
 
 class PowerUp {
   constructor(x, y, type = 'speed') {
@@ -257,6 +270,30 @@ class PowerUp {
     if (this.ttl <= 0) this.dead = true;
   }
 
+  drawSpeedIcon() {
+    ctx.beginPath();
+    ctx.moveTo( 2, -8);
+    ctx.lineTo(-5,  1);
+    ctx.lineTo( 0,  1);
+    ctx.lineTo(-2,  8);
+    ctx.lineTo( 5, -1);
+    ctx.lineTo( 0, -1);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
+  drawShieldIcon() {
+    ctx.beginPath();
+    ctx.moveTo( 0, -8);
+    ctx.lineTo( 6, -5);
+    ctx.lineTo( 5,  2);
+    ctx.lineTo( 0,  8);
+    ctx.lineTo(-5,  2);
+    ctx.lineTo(-6, -5);
+    ctx.closePath();
+    ctx.stroke();
+  }
+
   draw() {
     if (this.ttl < POWERUP_BLINK_THRESHOLD && Math.floor(this.ttl * 8) % 2 === 0) return;
 
@@ -272,16 +309,11 @@ class PowerUp {
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Ícono vectorial de rayo
-    ctx.beginPath();
-    ctx.moveTo( 2, -8);
-    ctx.lineTo(-5,  1);
-    ctx.lineTo( 0,  1);
-    ctx.lineTo(-2,  8);
-    ctx.lineTo( 5, -1);
-    ctx.lineTo( 0, -1);
-    ctx.closePath();
-    ctx.stroke();
+    if (this.type === 'shield') {
+      this.drawShieldIcon();
+    } else {
+      this.drawSpeedIcon();
+    }
 
     ctx.restore();
   }
@@ -306,6 +338,8 @@ class Ship {
     this.invincible      = 3;
     this.shootCooldown   = 0;
     this.speedBoostTimer = 0;
+    this.shieldTimer     = 0;
+    this.shieldPulse     = 0;
     this.dead            = false;
   }
 
@@ -313,8 +347,20 @@ class Ship {
     return !this.dead && this.speedBoostTimer > 0;
   }
 
+  get hasShield() {
+    return !this.dead && this.shieldTimer > 0;
+  }
+
+  get shieldRadius() {
+    return this.radius + SHIELD_RADIUS_PADDING;
+  }
+
   activateSpeedBoost() {
     this.speedBoostTimer = SPEED_BOOST_DURATION;
+  }
+
+  activateShield() {
+    this.shieldTimer = SHIELD_DURATION;
   }
 
   update(dt) {
@@ -322,6 +368,8 @@ class Ship {
     if (this.invincible      > 0) this.invincible      -= dt;
     if (this.shootCooldown   > 0) this.shootCooldown   -= dt;
     if (this.speedBoostTimer > 0) this.speedBoostTimer = Math.max(0, this.speedBoostTimer - dt);
+    if (this.shieldTimer     > 0) this.shieldTimer     = Math.max(0, this.shieldTimer - dt);
+    if (this.hasShield)           this.shieldPulse     += dt * 5;
 
     const speedMultiplier = this.hasSpeedBoost ? SPEED_BOOST_MULTIPLIER : 1;
     const thrust = SHIP_THRUST * speedMultiplier;
@@ -386,6 +434,30 @@ class Ship {
     }
 
     ctx.restore();
+
+    if (this.hasShield) {
+      this.drawShield();
+    }
+  }
+
+  drawShield() {
+    // Parpadeo cuando el escudo está por agotarse
+    if (this.shieldTimer < SHIELD_BLINK_THRESHOLD && Math.floor(this.shieldTimer * 10) % 2 === 0) {
+      return;
+    }
+
+    const { color, particleColor } = POWERUP_CONFIG.shield;
+    const radius = this.shieldRadius + Math.sin(this.shieldPulse) * 1.5;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle   = `rgba(${particleColor}, 0.12)`;
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = 1.5;
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -423,7 +495,7 @@ class Particle {
 }
 
 // ── Estado del juego ──────────────────────────────────────────────────────────
-let ship, bullets, asteroids, particles, powerUps;
+let ship, bullets, enemyBullets, asteroids, particles, powerUps;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
@@ -442,7 +514,8 @@ function spawnAsteroids(count) {
 
 function trySpawnPowerUp(x, y, chance = POWERUP_DROP_CHANCE) {
   if (Math.random() < chance) {
-    powerUps.push(new PowerUp(x, y, 'speed'));
+    const type = POWERUP_TYPES[randInt(0, POWERUP_TYPES.length - 1)];
+    powerUps.push(new PowerUp(x, y, type));
   }
 }
 
@@ -466,11 +539,12 @@ function trySpawnShootingStar(targetList) {
 }
 
 function initGame() {
-  ship      = new Ship();
-  bullets   = [];
-  asteroids = [];
-  particles = [];
-  powerUps  = [];
+  ship         = new Ship();
+  bullets      = [];
+  enemyBullets = [];
+  asteroids    = [];
+  particles    = [];
+  powerUps     = [];
   score  = 0;
   lives  = 3;
   level  = 1;
@@ -480,15 +554,38 @@ function initGame() {
 
 function nextLevel() {
   level++;
-  bullets   = [];
-  particles = [];
-  powerUps  = [];
+  bullets      = [];
+  enemyBullets = [];
+  particles    = [];
+  powerUps     = [];
   ship.reset();
   spawnAsteroids(3 + level);
 }
 
 function explode(x, y, count = 8, color = '255,255,255') {
   for (let i = 0; i < count; i++) particles.push(new Particle(x, y, color));
+}
+
+function deflectAsteroidWithShield(asteroid) {
+  const dx = asteroid.x - ship.x;
+  const dy = asteroid.y - ship.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  const nx = dx / distance;
+  const ny = dy / distance;
+  const speed = Math.max(Math.hypot(asteroid.vx, asteroid.vy), 90);
+  const minDistance = ship.shieldRadius + asteroid.radius * 0.85;
+
+  asteroid.x  = wrap(ship.x + nx * minDistance, W);
+  asteroid.y  = wrap(ship.y + ny * minDistance, H);
+  asteroid.vx = nx * speed;
+  asteroid.vy = ny * speed;
+
+  explode(
+    ship.x + nx * ship.shieldRadius,
+    ship.y + ny * ship.shieldRadius,
+    6,
+    POWERUP_CONFIG.shield.particleColor
+  );
 }
 
 function killShip() {
@@ -516,6 +613,8 @@ function update(dt) {
     deadTimer -= dt;
     particles.forEach(p => p.update(dt));
     particles = particles.filter(p => !p.dead);
+    enemyBullets.forEach(b => b.update(dt));
+    enemyBullets = enemyBullets.filter(b => !b.dead);
     asteroids.forEach(a => a.update(dt));
     asteroids = asteroids.filter(a => !a.dead);
     powerUps.forEach(p => p.update(dt));
@@ -531,14 +630,16 @@ function update(dt) {
 
   ship.update(dt);
   bullets.forEach(b => b.update(dt));
+  enemyBullets.forEach(b => b.update(dt));
   asteroids.forEach(a => a.update(dt));
   particles.forEach(p => p.update(dt));
   powerUps.forEach(p => p.update(dt));
 
-  bullets   = bullets.filter(b => !b.dead);
-  asteroids = asteroids.filter(a => !a.dead);
-  particles = particles.filter(p => !p.dead);
-  powerUps  = powerUps.filter(p => !p.dead);
+  bullets      = bullets.filter(b => !b.dead);
+  enemyBullets = enemyBullets.filter(b => !b.dead);
+  asteroids    = asteroids.filter(a => !a.dead);
+  particles    = particles.filter(p => !p.dead);
+  powerUps     = powerUps.filter(p => !p.dead);
 
   // Bala vs asteroide
   const newAsteroids = [];
@@ -564,16 +665,32 @@ function update(dt) {
   for (const p of powerUps) {
     if (!p.dead && dist(ship, p) < ship.radius + p.radius) {
       p.dead = true;
-      ship.activateSpeedBoost();
+      p.config.apply(ship);
       explode(p.x, p.y, 10, p.config.particleColor);
     }
   }
   powerUps = powerUps.filter(p => !p.dead);
 
-  // Nave vs asteroide
-  if (ship.invincible <= 0) {
+  // Proyectiles enemigos vs nave / escudo
+  for (const b of enemyBullets) {
+    if (b.dead) continue;
+    if (ship.hasShield && dist(ship, b) < ship.shieldRadius + b.radius) {
+      b.dead = true;
+      explode(b.x, b.y, 6, POWERUP_CONFIG.shield.particleColor);
+    } else if (!ship.hasShield && ship.invincible <= 0 && dist(ship, b) < ship.radius + b.radius) {
+      b.dead = true;
+      killShip();
+      break;
+    }
+  }
+  enemyBullets = enemyBullets.filter(b => !b.dead);
+
+  // Nave vs asteroide / estrella fugaz
+  if (!ship.dead) {
     for (const a of asteroids) {
-      if (dist(ship, a) < ship.radius + a.radius * 0.82) {
+      if (ship.hasShield && dist(ship, a) < ship.shieldRadius + a.radius * 0.82) {
+        deflectAsteroidWithShield(a);
+      } else if (!ship.hasShield && ship.invincible <= 0 && dist(ship, a) < ship.radius + a.radius * 0.82) {
         killShip();
         break;
       }
@@ -602,25 +719,33 @@ function drawLifeIcon(x, y) {
   ctx.restore();
 }
 
-function drawSpeedBoostHUD() {
-  if (!ship.hasSpeedBoost) return;
-
-  const { label, color, duration } = POWERUP_CONFIG.speed;
-  const ratio = ship.speedBoostTimer / duration;
+function drawPowerUpBar(config, remaining, offsetY) {
+  const ratio = remaining / config.duration;
   const barX = 14;
-  const barY = 52;
+  const barY = offsetY + 6;
   const barW = 120;
   const barH = 5;
 
   ctx.textAlign = 'left';
-  ctx.fillStyle = color;
+  ctx.fillStyle = config.color;
   ctx.font = '13px monospace';
-  ctx.fillText(`${label} ${ship.speedBoostTimer.toFixed(1)}s`, barX, 46);
+  ctx.fillText(`${config.label} ${remaining.toFixed(1)}s`, barX, offsetY);
 
-  ctx.strokeStyle = 'rgba(0, 229, 255, 0.4)';
+  ctx.strokeStyle = `rgba(${config.particleColor}, 0.4)`;
   ctx.lineWidth = 1;
   ctx.strokeRect(barX, barY, barW, barH);
   ctx.fillRect(barX, barY, barW * ratio, barH);
+}
+
+function drawActivePowerUpsHUD() {
+  let offsetY = 46;
+  if (ship.hasSpeedBoost) {
+    drawPowerUpBar(POWERUP_CONFIG.speed, ship.speedBoostTimer, offsetY);
+    offsetY += 26;
+  }
+  if (ship.hasShield) {
+    drawPowerUpBar(POWERUP_CONFIG.shield, ship.shieldTimer, offsetY);
+  }
 }
 
 function drawHUD() {
@@ -636,7 +761,7 @@ function drawHUD() {
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
 
-  drawSpeedBoostHUD();
+  drawActivePowerUpsHUD();
 }
 
 function drawOverlay(title, sub) {
@@ -657,6 +782,7 @@ function draw() {
   asteroids.forEach(a => a.draw());
   powerUps.forEach(p => p.draw());
   bullets.forEach(b => b.draw());
+  enemyBullets.forEach(b => b.draw());
   ship.draw();
 
   drawHUD();
