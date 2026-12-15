@@ -31,16 +31,17 @@ const randInt = (min, max) => Math.floor(rand(min, max + 1));
 
 // ── Bullet ────────────────────────────────────────────────────────────────────
 class Bullet {
-  constructor(x, y, angle, color = '#fff') {
+  constructor(x, y, angle, { color = null, isEnemy = false } = {}) {
     this.x = wrap(x, W);
     this.y = wrap(y, H);
-    const SPEED = 520;
-    this.vx = Math.cos(angle) * SPEED;
-    this.vy = Math.sin(angle) * SPEED;
-    this.color = color;
-    this.ttl  = 1.1;
-    this.radius = 2;
-    this.dead = false;
+    this.isEnemy = isEnemy;
+    const speed = isEnemy ? 340 : 520;
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.ttl    = isEnemy ? 1.8 : 1.1;
+    this.radius = isEnemy ? 3 : 2;
+    this.color  = color || (isEnemy ? '#ff5252' : '#fff');
+    this.dead   = false;
   }
 
   update(dt) {
@@ -233,6 +234,9 @@ const SPEED_BOOST_MULTIPLIER  = 2;
 const TRIPLE_SHOT_DURATION    = 5;
 const TRIPLE_SHOT_COUNT       = 3;
 const TRIPLE_SHOT_SPACING     = 14;
+const SHIELD_DURATION         = 8;
+const SHIELD_BLINK_THRESHOLD  = 2;
+const SHIELD_RADIUS_PADDING   = 12;
 
 function drawSpeedIcon() {
   ctx.beginPath();
@@ -256,6 +260,18 @@ function drawTripleShotIcon() {
   }
 }
 
+function drawShieldIcon() {
+  ctx.beginPath();
+  ctx.moveTo( 0, -8);
+  ctx.lineTo( 6, -5);
+  ctx.lineTo( 5,  2);
+  ctx.lineTo( 0,  8);
+  ctx.lineTo(-5,  2);
+  ctx.lineTo(-6, -5);
+  ctx.closePath();
+  ctx.stroke();
+}
+
 const POWERUP_CONFIG = {
   speed: {
     label: 'VELOCIDAD',
@@ -270,6 +286,13 @@ const POWERUP_CONFIG = {
     particleColor: '255,64,129',
     duration: TRIPLE_SHOT_DURATION,
     drawIcon: drawTripleShotIcon,
+  },
+  shield: {
+    label: 'ESCUDO',
+    color: '#69f0ae',
+    particleColor: '105,240,174',
+    duration: SHIELD_DURATION,
+    drawIcon: drawShieldIcon,
   },
 };
 
@@ -475,6 +498,7 @@ class Ship {
     this.invincible    = 3;
     this.shootCooldown = 0;
     this.powerUpTimers = Object.fromEntries(POWERUP_TYPES.map(type => [type, 0]));
+    this.shieldPulse   = 0;
     this.dead          = false;
   }
 
@@ -492,6 +516,8 @@ class Ship {
 
   get hasSpeedBoost() { return this.hasPowerUp('speed'); }
   get hasTripleShot() { return this.hasPowerUp('tripleShot'); }
+  get hasShield()     { return this.hasPowerUp('shield'); }
+  get shieldRadius()  { return this.radius + SHIELD_RADIUS_PADDING; }
 
   update(dt) {
     if (this.dead) return;
@@ -502,6 +528,7 @@ class Ship {
         this.powerUpTimers[type] = Math.max(0, this.powerUpTimers[type] - dt);
       }
     }
+    if (this.hasShield) this.shieldPulse += dt * 5;
 
     const speedMultiplier = this.hasSpeedBoost ? SPEED_BOOST_MULTIPLIER : 1;
     const thrust = SHIP_THRUST * speedMultiplier;
@@ -536,7 +563,7 @@ class Ship {
     const spawned = [];
     for (let i = 0; i < count; i++) {
       const offset = NOSE + i * TRIPLE_SHOT_SPACING;
-      spawned.push(new Bullet(this.x + cos * offset, this.y + sin * offset, this.angle, color));
+      spawned.push(new Bullet(this.x + cos * offset, this.y + sin * offset, this.angle, { color }));
     }
     return spawned;
   }
@@ -589,6 +616,31 @@ class Ship {
       ctx.stroke();
       ctx.restore();
     }
+
+    if (this.hasShield) {
+      this.drawShield();
+    }
+  }
+
+  drawShield() {
+    const shieldTimer = this.getPowerUpTimer('shield');
+    // Parpadeo cuando el escudo está por agotarse
+    if (shieldTimer < SHIELD_BLINK_THRESHOLD && Math.floor(shieldTimer * 10) % 2 === 0) {
+      return;
+    }
+
+    const { color, particleColor } = POWERUP_CONFIG.shield;
+    const radius = this.shieldRadius + Math.sin(this.shieldPulse) * 1.5;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, radius, 0, Math.PI * 2);
+    ctx.fillStyle   = `rgba(${particleColor}, 0.12)`;
+    ctx.fill();
+    ctx.strokeStyle = color;
+    ctx.lineWidth   = 1.5;
+    ctx.stroke();
+    ctx.restore();
   }
 }
 
@@ -626,7 +678,7 @@ class Particle {
 }
 
 // ── Estado del juego ──────────────────────────────────────────────────────────
-let ship, bullets, asteroids, particles, powerUps;
+let ship, bullets, enemyBullets, asteroids, particles, powerUps;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
@@ -672,11 +724,12 @@ function trySpawnShootingStar(targetList) {
 }
 
 function initGame() {
-  ship      = new Ship();
-  bullets   = [];
-  asteroids = [];
-  particles = [];
-  powerUps  = [];
+  ship         = new Ship();
+  bullets      = [];
+  enemyBullets = [];
+  asteroids    = [];
+  particles    = [];
+  powerUps     = [];
   score  = 0;
   lives  = 3;
   level  = 1;
@@ -686,15 +739,38 @@ function initGame() {
 
 function nextLevel() {
   level++;
-  bullets   = [];
-  particles = [];
-  powerUps  = [];
+  bullets      = [];
+  enemyBullets = [];
+  particles    = [];
+  powerUps     = [];
   ship.reset();
   spawnAsteroids(3 + level);
 }
 
 function explode(x, y, count = 8, color = '255,255,255') {
   for (let i = 0; i < count; i++) particles.push(new Particle(x, y, color));
+}
+
+function deflectAsteroidWithShield(asteroid) {
+  const dx = asteroid.x - ship.x;
+  const dy = asteroid.y - ship.y;
+  const distance = Math.hypot(dx, dy) || 1;
+  const nx = dx / distance;
+  const ny = dy / distance;
+  const speed = Math.max(Math.hypot(asteroid.vx, asteroid.vy), 90);
+  const minDistance = ship.shieldRadius + asteroid.radius * 0.85;
+
+  asteroid.x  = wrap(ship.x + nx * minDistance, W);
+  asteroid.y  = wrap(ship.y + ny * minDistance, H);
+  asteroid.vx = nx * speed;
+  asteroid.vy = ny * speed;
+
+  explode(
+    ship.x + nx * ship.shieldRadius,
+    ship.y + ny * ship.shieldRadius,
+    6,
+    POWERUP_CONFIG.shield.particleColor
+  );
 }
 
 function killShip() {
@@ -785,6 +861,8 @@ function update(dt) {
     deadTimer -= dt;
     particles.forEach(p => p.update(dt));
     particles = particles.filter(p => !p.dead);
+    enemyBullets.forEach(b => b.update(dt));
+    enemyBullets = enemyBullets.filter(b => !b.dead);
     asteroids.forEach(a => a.update(dt));
     asteroids = asteroids.filter(a => !a.dead);
     powerUps.forEach(p => p.update(dt));
@@ -800,14 +878,16 @@ function update(dt) {
 
   ship.update(dt);
   bullets.forEach(b => b.update(dt));
+  enemyBullets.forEach(b => b.update(dt));
   asteroids.forEach(a => a.update(dt));
   particles.forEach(p => p.update(dt));
   powerUps.forEach(p => p.update(dt));
 
-  bullets   = bullets.filter(b => !b.dead);
-  asteroids = asteroids.filter(a => !a.dead);
-  particles = particles.filter(p => !p.dead);
-  powerUps  = powerUps.filter(p => !p.dead);
+  bullets      = bullets.filter(b => !b.dead);
+  enemyBullets = enemyBullets.filter(b => !b.dead);
+  asteroids    = asteroids.filter(a => !a.dead);
+  particles    = particles.filter(p => !p.dead);
+  powerUps     = powerUps.filter(p => !p.dead);
 
   // Bala vs asteroide
   const newAsteroids = [];
@@ -839,10 +919,26 @@ function update(dt) {
   }
   powerUps = powerUps.filter(p => !p.dead);
 
-  // Nave vs asteroide
-  if (ship.invincible <= 0) {
+  // Proyectiles enemigos vs nave / escudo
+  for (const b of enemyBullets) {
+    if (b.dead) continue;
+    if (ship.hasShield && dist(ship, b) < ship.shieldRadius + b.radius) {
+      b.dead = true;
+      explode(b.x, b.y, 6, POWERUP_CONFIG.shield.particleColor);
+    } else if (!ship.hasShield && ship.invincible <= 0 && dist(ship, b) < ship.radius + b.radius) {
+      b.dead = true;
+      killShip();
+      break;
+    }
+  }
+  enemyBullets = enemyBullets.filter(b => !b.dead);
+
+  // Nave vs asteroide / estrella fugaz
+  if (!ship.dead) {
     for (const a of asteroids) {
-      if (dist(ship, a) < ship.radius + a.radius * 0.82) {
+      if (ship.hasShield && dist(ship, a) < ship.shieldRadius + a.radius * 0.82) {
+        deflectAsteroidWithShield(a);
+      } else if (!ship.hasShield && ship.invincible <= 0 && dist(ship, a) < ship.radius + a.radius * 0.82) {
         killShip();
         break;
       }
@@ -977,6 +1073,7 @@ function draw() {
   asteroids.forEach(a => a.draw());
   powerUps.forEach(p => p.draw());
   bullets.forEach(b => b.draw());
+  enemyBullets.forEach(b => b.draw());
   ship.draw();
 
   drawHUD();
