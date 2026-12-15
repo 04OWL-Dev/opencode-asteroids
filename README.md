@@ -24,11 +24,12 @@ Luego visita `http://localhost:3000`.
 
 ## Controles
 
-| Tecla     | Acción     |
-| --------- | ---------- |
-| `←` `→`   | Rotar nave |
-| `↑`       | Propulsar  |
-| `Espacio` | Disparar   |
+| Tecla     | Acción               |
+| --------- | -------------------- |
+| `←` `→`   | Rotar nave           |
+| `↑`       | Propulsar            |
+| `Espacio` | Disparar             |
+| `S`       | Abrir selector skins |
 
 ## Puntuación
 
@@ -46,3 +47,4 @@ Luego visita `http://localhost:3000`.
 - Partículas de explosión al destruir asteroides
 - Power-up **Velocidad**: aparece aleatoriamente al destruir asteroides y duplica la velocidad de propulsión durante 5 segundos
 - Asteroide especial **Estrella fugaz**: aparece aleatoriamente desde un borde al destruir asteroides normales, cruza a gran velocidad dejando una estela dorada, se desvanece tras 6 segundos y otorga 250 puntos con mayor probabilidad de soltar un power-up
+- **Sistema de skins**: 5 apariencias vectoriales para la nave (`Clásica`, `Víbora`, `Fantasma`, `Carmesí` y `Solar`) con silueta, color de propulsor, disparos y explosión propios, persistidas en `localStorage`

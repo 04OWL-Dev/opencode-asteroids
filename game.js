@@ -31,7 +31,7 @@ const randInt = (min, max) => Math.floor(rand(min, max + 1));
 
 // ── Bullet ────────────────────────────────────────────────────────────────────
 class Bullet {
-  constructor(x, y, angle) {
+  constructor(x, y, angle, color = '#fff') {
     this.x = x;
     this.y = y;
     const SPEED = 520;
@@ -39,6 +39,7 @@ class Bullet {
     this.vy = Math.sin(angle) * SPEED;
     this.ttl  = 1.1;
     this.radius = 2;
+    this.color = color;
     this.dead = false;
   }
 
@@ -50,7 +51,7 @@ class Bullet {
   }
 
   draw() {
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = this.color;
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -287,6 +288,148 @@ class PowerUp {
   }
 }
 
+// ── Ship Skins ────────────────────────────────────────────────────────────────
+const SKIN_STORAGE_KEY = 'asteroids_ship_skin';
+
+function strokePolygon(points) {
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) {
+    ctx.lineTo(points[i][0], points[i][1]);
+  }
+  ctx.closePath();
+  ctx.stroke();
+}
+
+const SHIP_SKINS = [
+  {
+    id: 'classic',
+    name: 'CLÁSICA',
+    strokeColor: '#ffffff',
+    accentColor: '#ffffff',
+    flameColor: 'rgba(255, 130, 0, 0.85)',
+    bulletColor: '#ffffff',
+    explosionColor: '255,255,255',
+    flameOriginX: -8,
+    drawHull() {
+      strokePolygon([[20, 0], [-12, -9], [-7, 0], [-12, 9]]);
+    },
+  },
+  {
+    id: 'viper',
+    name: 'VÍBORA',
+    strokeColor: '#38ef7d',
+    accentColor: '#a8ff78',
+    flameColor: 'rgba(168, 255, 120, 0.9)',
+    bulletColor: '#38ef7d',
+    explosionColor: '56,239,125',
+    flameOriginX: -12,
+    drawHull(accentColor) {
+      strokePolygon([[21, 0], [4, -4], [-11, -12], [-7, -4], [-12, 0], [-7, 4], [-11, 12], [4, 4]]);
+      ctx.strokeStyle = accentColor;
+      strokePolygon([[8, 0], [2, -2], [-2, 0], [2, 2]]);
+    },
+  },
+  {
+    id: 'phantom',
+    name: 'FANTASMA',
+    strokeColor: '#b388ff',
+    accentColor: '#ea80fc',
+    flameColor: 'rgba(234, 128, 252, 0.9)',
+    bulletColor: '#ea80fc',
+    explosionColor: '179,136,255',
+    flameOriginX: -9,
+    drawHull(accentColor) {
+      strokePolygon([[18, 0], [0, -12], [-12, -10], [-6, -4], [-9, 0], [-6, 4], [-12, 10], [0, 12]]);
+      ctx.strokeStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-4, -5);
+      ctx.lineTo(6, 0);
+      ctx.lineTo(-4, 5);
+      ctx.stroke();
+    },
+  },
+  {
+    id: 'crimson',
+    name: 'CARMESÍ',
+    strokeColor: '#ff5252',
+    accentColor: '#ffab40',
+    flameColor: 'rgba(255, 171, 64, 0.9)',
+    bulletColor: '#ff8a80',
+    explosionColor: '255,82,82',
+    flameOriginX: -9,
+    drawHull(accentColor) {
+      strokePolygon([
+        [19, -3], [10, -5], [-8, -11], [-12, -6], [-8, 0],
+        [-12, 6], [-8, 11], [10, 5], [19, 3], [12, 0],
+      ]);
+      ctx.strokeStyle = accentColor;
+      ctx.beginPath();
+      ctx.moveTo(-3, -4);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(-3, 4);
+      ctx.stroke();
+    },
+  },
+  {
+    id: 'solar',
+    name: 'SOLAR',
+    strokeColor: '#ffd740',
+    accentColor: '#fff59d',
+    flameColor: 'rgba(255, 215, 64, 0.9)',
+    bulletColor: '#ffd740',
+    explosionColor: '255,215,64',
+    flameOriginX: -10,
+    drawHull(accentColor) {
+      strokePolygon([[20, 0], [6, -7], [-6, -10], [-12, -4], [-9, 0], [-12, 4], [-6, 10], [6, 7]]);
+      ctx.strokeStyle = accentColor;
+      ctx.beginPath();
+      ctx.arc(1, 0, 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+    },
+  },
+];
+
+let currentSkinIndex = loadSavedSkinIndex();
+
+function loadSavedSkinIndex() {
+  try {
+    const savedId = localStorage.getItem(SKIN_STORAGE_KEY);
+    const idx = SHIP_SKINS.findIndex(s => s.id === savedId);
+    return idx >= 0 ? idx : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function selectSkin(index) {
+  currentSkinIndex = ((index % SHIP_SKINS.length) + SHIP_SKINS.length) % SHIP_SKINS.length;
+  try {
+    localStorage.setItem(SKIN_STORAGE_KEY, SHIP_SKINS[currentSkinIndex].id);
+  } catch {
+    // Ignorar si el almacenamiento local no está disponible
+  }
+}
+
+function getCurrentSkin() {
+  return SHIP_SKINS[currentSkinIndex];
+}
+
+function renderShipGeometry(skin, { x, y, angle, scale = 1, lineWidth = 1.5, overrideColor = null }) {
+  const strokeColor = overrideColor || skin.strokeColor;
+  const accentColor = overrideColor || skin.accentColor;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth   = lineWidth;
+  ctx.lineJoin    = 'round';
+  skin.drawHull(accentColor);
+  ctx.restore();
+}
+
 // ── Ship ──────────────────────────────────────────────────────────────────────
 const SHIP_ROT_SPEED = 3.5;   // rad/s
 const SHIP_THRUST    = 260;   // px/s²
@@ -347,7 +490,7 @@ class Ship {
     const NOSE = 21;
     const ox = this.x + Math.cos(this.angle) * NOSE;
     const oy = this.y + Math.sin(this.angle) * NOSE;
-    return [new Bullet(ox, oy, this.angle)];
+    return [new Bullet(ox, oy, this.angle, getCurrentSkin().bulletColor)];
   }
 
   draw() {
@@ -355,37 +498,34 @@ class Ship {
     // Parpadeo durante invencibilidad de reaparición
     if (this.invincible > 0 && Math.floor(this.invincible * 8) % 2 === 0) return;
 
+    const skin = getCurrentSkin();
     const boosted = this.hasSpeedBoost;
     const boostColor = POWERUP_CONFIG.speed.color;
 
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.angle);
-    ctx.strokeStyle = boosted ? boostColor : '#fff';
-    ctx.lineWidth   = 1.5;
-    ctx.lineJoin    = 'round';
-
-    // Silueta clásica: triángulo con muesca trasera
-    ctx.beginPath();
-    ctx.moveTo( 20,  0);   // nariz
-    ctx.lineTo(-12, -9);   // ala izquierda
-    ctx.lineTo( -7,  0);   // muesca trasera
-    ctx.lineTo(-12,  9);   // ala derecha
-    ctx.closePath();
-    ctx.stroke();
+    renderShipGeometry(skin, {
+      x: this.x,
+      y: this.y,
+      angle: this.angle,
+      overrideColor: boosted ? boostColor : null,
+    });
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
       const flameLength = boosted ? rand(12, 22) : rand(6, 14);
+      const originX = skin.flameOriginX;
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this.angle);
+      ctx.lineWidth = 1.5;
+      ctx.lineJoin  = 'round';
       ctx.beginPath();
-      ctx.moveTo(-8, -4);
-      ctx.lineTo(-8 - flameLength, 0);
-      ctx.lineTo(-8,  4);
-      ctx.strokeStyle = boosted ? boostColor : 'rgba(255, 130, 0, 0.85)';
+      ctx.moveTo(originX, -4);
+      ctx.lineTo(originX - flameLength, 0);
+      ctx.lineTo(originX,  4);
+      ctx.strokeStyle = boosted ? boostColor : skin.flameColor;
       ctx.stroke();
+      ctx.restore();
     }
-
-    ctx.restore();
   }
 }
 
@@ -427,6 +567,8 @@ let ship, bullets, asteroids, particles, powerUps;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
+let skinMenuOpen = false;
+let skinPreviewAngle = -Math.PI / 2;
 
 function spawnAsteroids(count) {
   const SAFE_DIST = 130;
@@ -492,7 +634,7 @@ function explode(x, y, count = 8, color = '255,255,255') {
 }
 
 function killShip() {
-  explode(ship.x, ship.y, 14);
+  explode(ship.x, ship.y, 14, getCurrentSkin().explosionColor);
   ship.dead = true;
   lives--;
   if (lives <= 0) {
@@ -503,8 +645,71 @@ function killShip() {
   }
 }
 
+function clearJustPressed() {
+  for (const code of Object.keys(justPressed)) {
+    justPressed[code] = false;
+  }
+}
+
+function getSkinCardRect(index) {
+  const cardW = 126;
+  const cardH = 152;
+  const gap = 16;
+  const totalW = SHIP_SKINS.length * cardW + (SHIP_SKINS.length - 1) * gap;
+  const startX = (W - totalW) / 2;
+  return {
+    x: startX + index * (cardW + gap),
+    y: 215,
+    w: cardW,
+    h: cardH,
+  };
+}
+
+canvas.addEventListener('click', e => {
+  if (!skinMenuOpen) return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = (e.clientX - rect.left) * (W / rect.width);
+  const my = (e.clientY - rect.top) * (H / rect.height);
+
+  for (let i = 0; i < SHIP_SKINS.length; i++) {
+    const card = getSkinCardRect(i);
+    if (mx >= card.x && mx <= card.x + card.w && my >= card.y && my <= card.y + card.h) {
+      selectSkin(i);
+      return;
+    }
+  }
+});
+
+function handleSkinMenuInput(dt) {
+  skinPreviewAngle += dt * 0.9;
+
+  if (pressed('ArrowLeft'))  selectSkin(currentSkinIndex - 1);
+  if (pressed('ArrowRight')) selectSkin(currentSkinIndex + 1);
+
+  for (let i = 0; i < SHIP_SKINS.length; i++) {
+    if (pressed(`Digit${i + 1}`)) selectSkin(i);
+  }
+
+  if (pressed('KeyS') || pressed('Escape') || pressed('Enter') || pressed('Space')) {
+    skinMenuOpen = false;
+    clearJustPressed();
+  }
+}
+
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
+  if (skinMenuOpen) {
+    handleSkinMenuInput(dt);
+    return;
+  }
+
+  if (pressed('KeyS')) {
+    skinMenuOpen = true;
+    skinPreviewAngle = -Math.PI / 2;
+    clearJustPressed();
+    return;
+  }
+
   if (state === 'gameover') {
     if (pressed('Space')) initGame();
     particles.forEach(p => p.update(dt));
@@ -586,20 +791,13 @@ function update(dt) {
 
 // ── Draw ──────────────────────────────────────────────────────────────────────
 function drawLifeIcon(x, y) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(-Math.PI / 2);
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth   = 1.2;
-  ctx.lineJoin    = 'round';
-  ctx.beginPath();
-  ctx.moveTo( 9,  0);
-  ctx.lineTo(-6, -5);
-  ctx.lineTo(-3,  0);
-  ctx.lineTo(-6,  5);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.restore();
+  renderShipGeometry(getCurrentSkin(), {
+    x,
+    y,
+    angle: -Math.PI / 2,
+    scale: 0.48,
+    lineWidth: 2.2,
+  });
 }
 
 function drawSpeedBoostHUD() {
@@ -637,6 +835,57 @@ function drawHUD() {
     drawLifeIcon(W - 16 - i * 22, 18);
 
   drawSpeedBoostHUD();
+
+  ctx.textAlign = 'left';
+  ctx.font = '12px monospace';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.fillText(`NAVE: ${getCurrentSkin().name}   [S] SKINS`, 14, H - 14);
+}
+
+function drawSkinMenu() {
+  ctx.save();
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 28px monospace';
+  ctx.fillText('SELECCIONAR NAVE', W / 2, 150);
+
+  for (let i = 0; i < SHIP_SKINS.length; i++) {
+    const skin = SHIP_SKINS[i];
+    const isSelected = i === currentSkinIndex;
+    const { x, y, w, h } = getSkinCardRect(i);
+    const centerX = x + w / 2;
+
+    ctx.fillStyle = isSelected ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.02)';
+    ctx.fillRect(x, y, w, h);
+
+    ctx.strokeStyle = isSelected ? skin.strokeColor : 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = isSelected ? 2 : 1;
+    ctx.strokeRect(x, y, w, h);
+
+    renderShipGeometry(skin, {
+      x: centerX,
+      y: y + 62,
+      angle: isSelected ? skinPreviewAngle : -Math.PI / 2,
+      scale: isSelected ? 1.45 : 1.15,
+      lineWidth: 1.5,
+    });
+
+    ctx.fillStyle = isSelected ? skin.strokeColor : 'rgba(255, 255, 255, 0.7)';
+    ctx.font = isSelected ? 'bold 13px monospace' : '13px monospace';
+    ctx.fillText(skin.name, centerX, y + 118);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.font = '11px monospace';
+    ctx.fillText(`[${i + 1}]`, centerX, y + 138);
+  }
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.font = '14px monospace';
+  ctx.fillText('← →, 1-5 O CLIC PARA ELEGIR   —   ENTER / S / ESC PARA VOLVER', W / 2, 425);
+  ctx.restore();
 }
 
 function drawOverlay(title, sub) {
@@ -661,8 +910,11 @@ function draw() {
 
   drawHUD();
 
-  if (state === 'gameover')
+  if (skinMenuOpen) {
+    drawSkinMenu();
+  } else if (state === 'gameover') {
     drawOverlay('GAME OVER', `PUNTAJE: ${score}   —   ESPACIO PARA REINICIAR`);
+  }
 }
 
 // ── Loop principal ────────────────────────────────────────────────────────────
