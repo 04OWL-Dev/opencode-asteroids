@@ -87,6 +87,12 @@ class Asteroid {
     }
   }
 
+  get points()               { return POINTS[this.size]; }
+  get powerUpDropChance()    { return POWERUP_DROP_CHANCE; }
+  get explosionCount()       { return this.size * 5; }
+  get explosionColor()       { return '255,255,255'; }
+  get canSpawnShootingStar() { return true; }
+
   update(dt) {
     this.x   = wrap(this.x + this.vx * dt, W);
     this.y   = wrap(this.y + this.vy * dt, H);
@@ -112,6 +118,105 @@ class Asteroid {
     ctx.moveTo(this.verts[0][0], this.verts[0][1]);
     for (let i = 1; i < this.verts.length; i++)
       ctx.lineTo(this.verts[i][0], this.verts[i][1]);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// ── Shooting Star ─────────────────────────────────────────────────────────────
+const SHOOTING_STAR_RADIUS         = 14;
+const SHOOTING_STAR_MIN_SPEED      = 210;
+const SHOOTING_STAR_MAX_SPEED      = 270;
+const SHOOTING_STAR_LIFETIME       = 6;
+const SHOOTING_STAR_FADE_DURATION  = 1.5;
+const SHOOTING_STAR_POINTS         = 250;
+const SHOOTING_STAR_SPAWN_CHANCE   = 0.2;
+const SHOOTING_STAR_POWERUP_CHANCE = 0.5;
+const SHOOTING_STAR_COLOR          = '#ffd740';
+const SHOOTING_STAR_PARTICLE_COLOR = '255,215,64';
+const SHOOTING_STAR_TRAIL_LENGTH   = 14;
+const SHOOTING_STAR_MAX_SEGMENT    = 100;
+
+class ShootingStar extends Asteroid {
+  constructor(x, y, targetX, targetY) {
+    super(x, y, 1);
+    this.radius = SHOOTING_STAR_RADIUS;
+    this.ttl    = SHOOTING_STAR_LIFETIME;
+    this.trail  = [];
+
+    const angle = Math.atan2(targetY - y, targetX - x);
+    const speed = rand(SHOOTING_STAR_MIN_SPEED, SHOOTING_STAR_MAX_SPEED);
+    this.vx = Math.cos(angle) * speed;
+    this.vy = Math.sin(angle) * speed;
+    this.rotSpeed = rand(2.5, 4) * (Math.random() < 0.5 ? 1 : -1);
+
+    // Estrella vectorial de 4 puntas
+    const starPoints = 4;
+    this.verts = [];
+    for (let i = 0; i < starPoints * 2; i++) {
+      const a = (i / (starPoints * 2)) * Math.PI * 2;
+      const r = i % 2 === 0 ? this.radius : this.radius * 0.4;
+      this.verts.push([Math.cos(a) * r, Math.sin(a) * r]);
+    }
+  }
+
+  get points()               { return SHOOTING_STAR_POINTS; }
+  get powerUpDropChance()    { return SHOOTING_STAR_POWERUP_CHANCE; }
+  get explosionCount()       { return 14; }
+  get explosionColor()       { return SHOOTING_STAR_PARTICLE_COLOR; }
+  get canSpawnShootingStar() { return false; }
+
+  update(dt) {
+    super.update(dt);
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > SHOOTING_STAR_TRAIL_LENGTH) {
+      this.trail.shift();
+    }
+
+    this.ttl -= dt;
+    if (this.ttl <= 0) this.dead = true;
+  }
+
+  split() {
+    return [];
+  }
+
+  drawTrail(alpha) {
+    if (this.trail.length < 2) return;
+
+    ctx.lineWidth = 1.5;
+    for (let i = 1; i < this.trail.length; i++) {
+      const prev = this.trail[i - 1];
+      const curr = this.trail[i];
+      // Evita dibujar una línea cruzando la pantalla al envolver bordes
+      if (dist(prev, curr) > SHOOTING_STAR_MAX_SEGMENT) continue;
+
+      const segmentAlpha = (i / this.trail.length) * 0.65 * alpha;
+      ctx.strokeStyle = `rgba(${SHOOTING_STAR_PARTICLE_COLOR},${segmentAlpha.toFixed(2)})`;
+      ctx.beginPath();
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(curr.x, curr.y);
+      ctx.stroke();
+    }
+  }
+
+  draw() {
+    const alpha = Math.min(1, Math.max(0, this.ttl / SHOOTING_STAR_FADE_DURATION));
+    ctx.save();
+    this.drawTrail(alpha);
+
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.rot);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = SHOOTING_STAR_COLOR;
+    ctx.lineWidth   = 1.5;
+    ctx.lineJoin    = 'round';
+    ctx.beginPath();
+    ctx.moveTo(this.verts[0][0], this.verts[0][1]);
+    for (let i = 1; i < this.verts.length; i++) {
+      ctx.lineTo(this.verts[i][0], this.verts[i][1]);
+    }
     ctx.closePath();
     ctx.stroke();
     ctx.restore();
@@ -335,9 +440,28 @@ function spawnAsteroids(count) {
   }
 }
 
-function trySpawnPowerUp(x, y) {
-  if (Math.random() < POWERUP_DROP_CHANCE) {
+function trySpawnPowerUp(x, y, chance = POWERUP_DROP_CHANCE) {
+  if (Math.random() < chance) {
     powerUps.push(new PowerUp(x, y, 'speed'));
+  }
+}
+
+function createShootingStarFromEdge() {
+  const edge = randInt(0, 3);
+  let x, y;
+  if (edge === 0)      { x = rand(0, W); y = 0; }
+  else if (edge === 1) { x = W;          y = rand(0, H); }
+  else if (edge === 2) { x = rand(0, W); y = H; }
+  else                 { x = 0;          y = rand(0, H); }
+
+  const targetX = rand(W * 0.2, W * 0.8);
+  const targetY = rand(H * 0.2, H * 0.8);
+  return new ShootingStar(x, y, targetX, targetY);
+}
+
+function trySpawnShootingStar(targetList) {
+  if (Math.random() < SHOOTING_STAR_SPAWN_CHANCE) {
+    targetList.push(createShootingStarFromEdge());
   }
 }
 
@@ -393,6 +517,7 @@ function update(dt) {
     particles.forEach(p => p.update(dt));
     particles = particles.filter(p => !p.dead);
     asteroids.forEach(a => a.update(dt));
+    asteroids = asteroids.filter(a => !a.dead);
     powerUps.forEach(p => p.update(dt));
     powerUps = powerUps.filter(p => !p.dead);
     if (deadTimer <= 0) { state = 'playing'; ship.reset(); }
@@ -411,6 +536,7 @@ function update(dt) {
   powerUps.forEach(p => p.update(dt));
 
   bullets   = bullets.filter(b => !b.dead);
+  asteroids = asteroids.filter(a => !a.dead);
   particles = particles.filter(p => !p.dead);
   powerUps  = powerUps.filter(p => !p.dead);
 
@@ -421,10 +547,13 @@ function update(dt) {
       if (!a.dead && !b.dead && dist(b, a) < a.radius) {
         b.dead = true;
         a.dead = true;
-        score += POINTS[a.size];
-        explode(a.x, a.y, a.size * 5);
-        trySpawnPowerUp(a.x, a.y);
+        score += a.points;
+        explode(a.x, a.y, a.explosionCount, a.explosionColor);
+        trySpawnPowerUp(a.x, a.y, a.powerUpDropChance);
         newAsteroids.push(...a.split());
+        if (a.canSpawnShootingStar) {
+          trySpawnShootingStar(newAsteroids);
+        }
       }
     }
   }

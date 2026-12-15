@@ -34,9 +34,10 @@ Luego visita `http://localhost:3000`.
 
 | Asteroide | Puntos |
 | --------- | ------ |
-| Grande    | 20     |
-| Mediano   | 50     |
-| Pequeño   | 100    |
+| Grande         | 20     |
+| Mediano        | 50     |
+| Pequeño        | 100    |
+| Estrella fugaz | 250    |
 
 ## Características
 
@@ -44,3 +45,4 @@ Luego visita `http://localhost:3000`.
 - Asteroides se parten en fragmentos más pequeños al ser destruidos
 - Partículas de explosión al destruir asteroides
 - Power-up **Velocidad**: aparece aleatoriamente al destruir asteroides y duplica la velocidad de propulsión durante 5 segundos
+- Asteroide especial **Estrella fugaz**: aparece aleatoriamente desde un borde al destruir asteroides normales, cruza a gran velocidad dejando una estela dorada, se desvanece tras 6 segundos y otorga 250 puntos con mayor probabilidad de soltar un power-up

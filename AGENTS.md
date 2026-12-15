@@ -9,7 +9,7 @@ Classic **Asteroids** arcade clone implemented in pure HTML5 Canvas and vanilla 
 - **Tech stack:** HTML5 Canvas (2D context), vanilla JavaScript (ES6+, `'use strict'`), inline CSS. Zero dependencies, no bundler, no build step.
 - **Files:**
   - `index.html` — Entry point hosting the `<canvas id="canvas" width="800" height="600">` and loading `game.js`.
-  - `game.js` — All game logic, entities (`Bullet`, `Asteroid`, `Ship`, `Particle`), state management (`playing`, `dead`, `gameover`), input handling, HUD/overlay rendering, and the `requestAnimationFrame` loop.
+  - `game.js` — All game logic, entities (`Bullet`, `Asteroid`, `ShootingStar`, `PowerUp`, `Ship`, `Particle`), state management (`playing`, `dead`, `gameover`), input handling, HUD/overlay rendering, and the `requestAnimationFrame` loop.
   - `favicon.svg` — Vector favicon.
   - `README.md` — Project description, controls, and scoring (Spanish).
 
@@ -30,7 +30,6 @@ There is no package manager, build, lint, or test setup.
 - **Entity lifecycle:** Entities use a `.dead` flag and are filtered out during `update(dt)`.
 - **UI language:** On-screen HUD/overlay copy (`NIVEL`, `PUNTAJE`, `ESPACIO PARA REINICIAR`) and `index.html` (`lang="es"`) are in Spanish.
 - **Controls:** Arrow keys (`ArrowLeft`, `ArrowRight`, `ArrowUp`) and `Space` (preventDefault is applied to arrow keys and Space).
-- **Note on README:** `README.md` mentions power-ups and a shooting star asteroid type, which are not currently implemented in `game.js`.
 
 ## Maintenance
 
